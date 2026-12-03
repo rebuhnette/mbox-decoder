@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mbox-decoder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhiges, präzises Arbeitswerkzeug – wie ein guter Mail-Client
+   IDEA: ein Postarchiv mit Karteikasten: Trefferliste links, aufgeschlagener Brief rechts
+   PICTURE: Liste + Vorschau selbst; im Leerzustand ein Archivkasten mit Umschlägen und Lupe
+   COLOUR and TYPE: Tiefsee #0a2540 Kopfband, Himmel #8fd3ff, Signal-Pink #ff5c8a; Hanken Grotesk
+   LAYOUT: Kopfband mit Suche, Postfach-Chips, zwei Spalten; unter 900px gestapelt */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f8,#06182b);--panel:light-dark(#fff,#0c2340);--ink:light-dark(#0a2540,#e4eef8);--mute:light-dark(#56677d,#94aac3);--line:light-dark(#d6e0eb,#1c3a5c);--sea:#0a2540;--sky:#8fd3ff;--pink:#ff5c8a;--mk:light-dark(#ffd2df,#8a2a50);--sel:light-dark(#e3f3ff,#123a63)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip;height:100vh;display:flex;flex-direction:column}
+header.top{background:var(--sea);color:#fff;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px 24px;align-items:center;padding:14px max(3vw,16px)}
+.brand h1{margin:0;font-size:22px;font-weight:700;line-height:1.1}
+.brand p{margin:2px 0 0;color:var(--sky);font-size:13px}
+.sbar{display:flex;gap:8px;flex-wrap:wrap}
+#q{flex:1 1 260px;font:inherit;font-size:17px;padding:10px 14px;border-radius:10px;border:2px solid transparent;background:#fff;color:#0a2540;min-height:46px}
+#q:focus{outline:none;border-color:var(--pink)}
+select{font:inherit;font-size:15px;min-height:46px;border-radius:10px;border:1px solid #2a4a70;background:#12345a;color:#fff;padding:0 10px;cursor:pointer}
+.add{display:flex;gap:8px}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--sky);background:transparent;color:var(--sky);cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--pink);border-color:var(--pink);color:#fff}
+.btn.ink{border-color:var(--line);color:var(--ink)}
+button:focus-visible,select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(3vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.chips:empty{display:none}
+.chip{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;opacity:.6}
+.chip.on{background:var(--sel);border-color:var(--sky);opacity:1}
+.chip button{font:inherit;font-size:14px;background:none;border:0;color:var(--ink);padding:0 12px;min-height:40px;cursor:pointer}
+.chip small{color:var(--mute);font-size:13px;margin-left:4px}
+.chip .x{color:var(--mute);padding:0 12px 0 6px;font-size:18px}
+.chips .tot{font-size:13px;color:var(--mute);margin-left:auto}
+main{flex:1;display:grid;grid-template-columns:minmax(280px,400px) minmax(0,1fr);min-height:0}
+.list{border-right:1px solid var(--line);overflow:auto;background:var(--panel)}
+#cnt{margin:0;padding:10px 16px;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
+.it{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;padding:12px 16px 12px 14px;cursor:pointer}
+.it:hover{background:color-mix(in srgb,var(--sel) 55%,transparent)}
+.it.on{background:var(--sel);border-left-color:var(--pink)}
+.it .tp{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.it .tp b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.it time{white-space:nowrap;color:var(--mute);font-size:13px}
+.it .sj{display:block;font-weight:600;font-size:15px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .sn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;color:var(--mute);margin-top:2px}
+.it .mt{display:block;font-size:13px;color:var(--mute);margin-top:4px}
+.more{display:block;margin:14px auto}
+mark{background:var(--mk);color:inherit;border-radius:3px;padding:0 1px}
+#pv{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.ph{padding:20px clamp(16px,3vw,32px);border-bottom:1px solid var(--line);background:var(--panel)}
+.ph h2{margin:0 0 12px;font-size:clamp(22px,2.4vw,30px);line-height:1.15;text-wrap:balance;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;margin:0;font-size:14px}
+dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.sb{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.sb[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
+.att{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;font-size:13px}
+.att span{border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--mute);overflow-wrap:anywhere}
+.pb{flex:1;overflow:auto;position:relative;min-height:0}
+.pb pre{margin:0;padding:20px clamp(16px,3vw,32px) 40px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.6 'Hanken Grotesk',system-ui,sans-serif;max-width:82ch}
+.pb iframe{border:0;width:100%;height:100%;display:block;background:#fff}
+.none{padding:48px clamp(16px,3vw,32px);color:var(--mute);font-size:17px}
+#welcome{display:none}
+main.empty{display:block;overflow:auto}
+main.empty>.list,main.empty>#pv{display:none}
+main.empty #welcome{display:grid}
+#welcome{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:center;max-width:1180px;margin:0 auto;padding:clamp(28px,5vw,64px) max(5vw,16px)}
+#welcome h2{font-size:clamp(32px,4vw,48px);line-height:1.05;margin:0 0 16px;text-wrap:balance;font-weight:700}
+#welcome ol{padding-left:1.2em;margin:0 0 24px;max-width:56ch}
+#welcome li{margin-bottom:6px}
+#welcome .row{display:flex;gap:10px;flex-wrap:wrap}
+#welcome .note{font-size:14px;color:var(--mute);margin-top:18px}
+.art{width:100%;max-width:460px;justify-self:center;aspect-ratio:6/5}
+#ov{position:fixed;inset:12px;background:rgba(10,37,64,.9);color:#fff;display:none;place-items:center;font-size:clamp(22px,3vw,32px);font-weight:600;z-index:9;border:4px dashed var(--pink);border-radius:20px;pointer-events:none}
+#ov.show{display:grid}
+@media(max-width:900px){
+ body{height:auto;min-height:100vh}
+ main{display:block}
+ .list{max-height:55vh;border-right:0;border-bottom:1px solid var(--line)}
+ #pv{overflow:visible}.pb{overflow:visible}.pb iframe{height:75vh}
+ #welcome{grid-template-columns:minmax(0,1fr)}.art{max-width:320px;order:-1}
+}
+@media(max-width:700px){header.top{grid-template-columns:minmax(0,1fr) auto}.sbar{grid-column:1/-1;order:3}#q{flex-basis:100%}select{flex:1}}
+@media(prefers-reduced-motion:no-preference){.it.new{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style></head><body>
+<header class="top">
+ <div class="brand"><h1>mbox-decoder</h1><p data-i="tag"></p></div>
+ <div class="sbar">
+  <input id="q" type="search" data-ph="ph" data-al="q" autocomplete="off">
+  <select id="scope" data-al="scope"><option value="all" data-i="s_all"></option><option value="subject" data-i="s_sub"></option><option value="from" data-i="s_from"></option><option value="text" data-i="s_text"></option></select>
+  <select id="sort" data-al="sort"><option value="new" data-i="o_new"></option><option value="old" data-i="o_old"></option></select>
+ </div>
+ <div class="add"><button class="btn" id="bf" data-i="addf"></button><button class="btn" id="bd" data-i="addd"></button><button class="btn" id="lang" aria-label="Language / Sprache">EN</button></div>
+ <input type="file" id="pick" multiple hidden><input type="file" id="pickDir" webkitdirectory multiple hidden>
+</header>
+<div class="chips" id="chips"></div>
+<main id="app" class="empty">
+ <section id="welcome">
+  <div>
+   <h2 data-i="h2"></h2>
+   <ol><li data-ih="s1"></li><li data-ih="s2"></li><li data-ih="s3"></li></ol>
+   <div class="row"><button class="btn pri" id="wf" data-i="wf"></button><button class="btn ink" id="wd" data-i="wd"></button><button class="btn ink" id="demo" data-i="demo"></button></div>
+   <p class="note" data-i="note"></p>
+  </div>
+  <svg class="art" viewBox="0 0 360 300" role="img" data-al="art">
+   <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16406b"/><stop offset="1" stop-color="#0a2540"/></linearGradient>
+   <g id="env"><rect width="150" height="96" rx="8" fill="#fff" stroke="#c9d8e8"/><path d="M4 8l71 50 71-50" fill="none" stroke="#8fd3ff" stroke-width="5" stroke-linejoin="round"/></g></defs>
+   <ellipse cx="170" cy="282" rx="150" ry="12" fill="#0a2540" opacity=".15"/>
+   <use href="#env" transform="translate(70 40) rotate(-8)"/>
+   <use href="#env" transform="translate(120 30) rotate(5)"/>
+   <use href="#env" transform="translate(90 70) rotate(-2)"/>
+   <rect x="40" y="130" width="260" height="150" rx="14" fill="url(#g1)"/>
+   <rect x="40" y="130" width="260" height="10" rx="5" fill="#8fd3ff" opacity=".5"/>
+   <rect x="135" y="185" width="70" height="22" rx="11" fill="none" stroke="#8fd3ff" stroke-width="4"/>
+   <circle cx="272" cy="118" r="46" fill="#ff5c8a" opacity=".18"/>
+   <circle cx="272" cy="118" r="46" fill="none" stroke="#ff5c8a" stroke-width="12"/>
+   <path d="M305 151l38 38" stroke="#ff5c8a" stroke-width="18" stroke-linecap="round"/>
+   <path d="M250 98a30 30 0 0 1 28-12" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".8"/>
+  </svg>
+ </section>
+ <section class="list"><p id="cnt"></p><div id="items" role="listbox" data-al="res"></div></section>
+ <article id="pv" aria-live="polite"></article>
+</main>
+<div id="ov" data-i="drop"></div>
+<script>
+{
+const S={msgs:[],files:[],res:[],cur:null,shown:300,view:'text',toks:[],q:Promise.resolve()};
+const $=s=>document.querySelector(s);
+
+/* ---------- Sprache / Language ---------- */
+const L={
+de:{title:'mbox-decoder',tag:'Apple-Mail-Exporte lokal durchsuchen',ph:'Schlagwort oder „Phrase“ …',q:'Suche',scope:'Suchbereich',s_all:'Überall',s_sub:'Betreff',s_from:'Absender/Empfänger',s_text:'Nachrichtentext',sort:'Sortierung',o_new:'Neueste zuerst',o_old:'Älteste zuerst',addf:'+ Dateien',addd:'+ Ordner',
+ h2:'Zieh deine .mbox-Exporte einfach hier hinein',
+ s1:'In Apple Mail die Postfächer markieren, dann <b>Postfach → Postfach exportieren …</b>',
+ s2:'Die entstandenen <b>.mbox</b>-Ordner (auch mehrere auf einmal oder einen ganzen Ordner mit Exporten) hierher ziehen',
+ s3:'Oben das Schlagwort eingeben: Links erscheinen die Treffer, rechts die Mail',
+ wf:'Dateien wählen',wd:'Ordner wählen',demo:'Beispiel laden',
+ note:'Die Dateien bleiben in deinem Browser, es wird nichts hochgeladen. Geht auch mit .eml und normalen mbox-Dateien aus Thunderbird & Co.',
+ art:'Archivkasten mit Briefumschlägen und Lupe',drop:'Loslassen zum Hinzufügen',res:'Treffer',
+ nofiles:'Keine mbox-Dateien gefunden. Zieh die .mbox-Ordner aus dem Export hierher.',
+ tog:'Postfach ein-/ausblenden',rem:l=>l+' entfernen',
+ mailsin:(n,f)=>n+' Mails in '+f+' Postf'+(f===1?'ach':'ächern'),
+ cnt0:n=>n+' Mails – Schlagwort oben eingeben',cnt1:(n,tot)=>n+' Treffer in '+tot+' Mails',
+ att:n=>n+(n===1?' Anhang':' Anhänge'),more:n=>'Weitere '+n+' anzeigen',
+ nomatch:'Keine Treffer. Anderes Schlagwort oder Suchbereich „Überall“ probieren.',
+ noload:'Lese Postfächer ein …',nosel:'Keine Mail ausgewählt.',
+ from:'Von',to:'An',cc:'Cc',date:'Datum',box:'Postfach',notext:'(kein Textinhalt)',
+ txt:'Text',orig:'Original (HTML)',copy:'Text kopieren',copied:'Kopiert ✓',copyfail:'Kopieren nicht erlaubt',ifr:'HTML-Ansicht der Mail',
+ subj:'Betreff',nosubj:'(kein Betreff)',unk:'(unbekannt)',att1:'Anhang',exlabel:'Beispiel'},
+en:{title:'mbox-decoder',tag:'Search Apple Mail exports locally',ph:'Keyword or “exact phrase” …',q:'Search',scope:'Search scope',s_all:'Everywhere',s_sub:'Subject',s_from:'Sender/recipient',s_text:'Message text',sort:'Sort order',o_new:'Newest first',o_old:'Oldest first',addf:'+ Files',addd:'+ Folder',
+ h2:'Just drop your .mbox exports here',
+ s1:'In Apple Mail, select the mailboxes, then choose <b>Mailbox → Export Mailbox …</b>',
+ s2:'Drag the resulting <b>.mbox</b> folders here (several at once, or a whole folder of exports)',
+ s3:'Type a keyword at the top: matches appear on the left, the message on the right',
+ wf:'Choose files',wd:'Choose folder',demo:'Load example',
+ note:'Files stay in your browser; nothing is uploaded. Also works with .eml and regular mbox files from Thunderbird & co.',
+ art:'Archive box with envelopes and a magnifying glass',drop:'Drop to add',res:'Results',
+ nofiles:'No mbox files found. Drag the .mbox folders from the export here.',
+ tog:'Show/hide mailbox',rem:l=>'Remove '+l,
+ mailsin:(n,f)=>n+' emails in '+f+' mailbox'+(f===1?'':'es'),
+ cnt0:n=>n+' emails – enter a keyword above',cnt1:(n,tot)=>n+(n===1?' match':' matches')+' in '+tot+' emails',
+ att:n=>n+(n===1?' attachment':' attachments'),more:n=>'Show '+n+' more',
+ nomatch:'No matches. Try another keyword or the “Everywhere” scope.',
+ noload:'Reading mailboxes …',nosel:'No email selected.',
+ from:'From',to:'To',cc:'Cc',date:'Date',box:'Mailbox',notext:'(no text content)',
+ txt:'Text',orig:'Original (HTML)',copy:'Copy text',copied:'Copied ✓',copyfail:'Copying not allowed',ifr:'HTML view of the email',
+ subj:'Subject',nosubj:'(no subject)',unk:'(unknown)',att1:'Attachment',exlabel:'Example'}
+};
+let lang='en';
+try{const sv=localStorage.getItem('mbd-lang');lang=sv||((navigator.language||'').toLowerCase().startsWith('de')?'de':'en')}catch(e){lang=(navigator.language||'').toLowerCase().startsWith('de')?'de':'en'}
+const t=(k,...a)=>{const v=L[lang][k];return typeof v==='function'?v(...a):v};
+let fD,fL;
+function applyLang(){
+ document.documentElement.lang=lang;document.title=t('title');
+ document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));
+ document.querySelectorAll('[data-ih]').forEach(e=>e.innerHTML=t(e.dataset.ih));
+ document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=t(e.dataset.ph));
+ document.querySelectorAll('[data-al]').forEach(e=>e.setAttribute('aria-label',t(e.dataset.al)));
+ $('#lang').textContent=lang==='de'?'EN':'DE';
+ const loc=lang==='de'?'de-DE':'en-GB';
+ fD=new Intl.DateTimeFormat(loc,{day:'2-digit',month:'2-digit',year:'numeric'});
+ fL=new Intl.DateTimeFormat(loc,{dateStyle:'full',timeStyle:'short'});
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>n.toLocaleString(lang==='de'?'de-DE':'en-US');
+
+/* ---------- Dekodierung ---------- */
+function toBytes(s){const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a}
+function dec(s,cs){
+ if(!/[^\x00-\x7f]/.test(s))return s;
+ cs=(cs||'utf-8').toLowerCase().replace(/["']/g,'').trim();
+ if(cs==='us-ascii'||cs==='ascii'||cs==='unknown-8bit')cs='utf-8';
+ const b=toBytes(s);
+ try{return new TextDecoder(cs,{fatal:cs==='utf-8'}).decode(b)}catch(e){try{return new TextDecoder('windows-1252').decode(b)}catch(e2){return s}}
+}
+const qp=s=>s.replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
+function b64(s){let c=s.replace(/[^A-Za-z0-9+/]/g,'');if(c.length%4===1)c=c.slice(0,-1);while(c.length%4)c+='=';try{return atob(c)}catch(e){return ''}}
+function hdec(v){
+ if(!v)return '';
+ return dec(v,'utf-8').replace(/(\?=)\s+(?==\?)/g,'$1')
+  .replace(/=\?([^?]+)\?([bBqQ])\?([^?]*)\?=/g,(m,cs,e,t)=>dec(e.toUpperCase()==='B'?b64(t):qp(t.replace(/_/g,' ')),cs.split('*')[0]));
+}
+function fnDec(v){
+ const m=v.match(/^([\w-]*)'[^']*'(.*)$/);
+ if(m)return dec(m[2].replace(/%([0-9A-Fa-f]{2})/g,(a,h)=>String.fromCharCode(parseInt(h,16))),m[1]||'utf-8');
+ return hdec(v);
+}
+function params(ct){const o={};ct.replace(/;\s*([\w-]+)(\*\d*\*?)?=\s*("([^"]*)"|[^;\s]+)/g,(m,k,st,v,q)=>{k=k.toLowerCase();if(!(k in o))o[k]=q!==undefined?q:v});return o}
+function split(raw){const m=raw.match(/\r?\n\r?\n/);return m?[raw.slice(0,m.index),raw.slice(m.index+m[0].length)]:[raw,'']}
+function hdrs(t){const o={};t.replace(/\r?\n[ \t]+/g,' ').split(/\r?\n/).forEach(l=>{const i=l.indexOf(':');if(i>0){const k=l.slice(0,i).trim().toLowerCase();if(!(k in o))o[k]=l.slice(i+1).trim()}});return o}
+function walk(h,body,out,d){
+ if(d>8)return;
+ const ct=h['content-type']||'text/plain',type=ct.split(';')[0].trim().toLowerCase(),p=params(ct);
+ if(type.startsWith('multipart/')&&p.boundary){
+  const parts=body.split('--'+p.boundary);
+  for(let i=1;i<parts.length;i++){let x=parts[i];if(x.startsWith('--'))break;x=x.replace(/^[ \t]*\r?\n/,'');const[ph,pb]=split(x);walk(hdrs(ph),pb,out,d+1)}
+  return;
+ }
+ if(type==='message/rfc822'){const[ph,pb]=split(body);walk(hdrs(ph),pb,out,d+1);return}
+ const cte=(h['content-transfer-encoding']||'').toLowerCase().trim();
+ const data=cte==='base64'?b64(body):cte==='quoted-printable'?qp(body):body;
+ const cd=h['content-disposition']||'',isAtt=/^\s*attachment/i.test(cd);
+ let fn=params(cd).filename||p.name;if(fn)fn=fnDec(fn);
+ if((type==='text/plain'||type==='text/html')&&!isAtt){
+  const s=dec(data,p.charset);
+  if(type==='text/plain'){if(out.text==null)out.text=s}else if(out.html==null)out.html=s;
+  return;
+ }
+ if(fn||isAtt)out.atts.push({name:fn||'',size:data.length});
+}
+function html2text(html){
+ const d=new DOMParser().parseFromString(html,'text/html');
+ d.querySelectorAll('style,script,head').forEach(e=>e.remove());
+ d.querySelectorAll('br,p,div,tr,li,h1,h2,h3,h4').forEach(e=>e.append('\n'));
+ return (d.body?.textContent||'').replace(/[ \t ]+/g,' ').replace(/\n\s*\n\s*/g,'\n\n').trim();
+}
+function parseMsg(raw,fid){
+ if(raw.startsWith('From ')){const i=raw.indexOf('\n');raw=raw.slice(i+1)}
+ raw=raw.replace(/^>(>*From )/gm,'$1');
+ const[ht,body]=split(raw),h=hdrs(ht),out={text:null,html:null,atts:[]};
+ walk(h,body,out,0);
+ const text=(out.text!=null&&out.text.trim())?out.text.trim():out.html?html2text(out.html):'';
+ const dt=new Date(h.date||'');
+ const m={fid,subject:hdec(h.subject).trim(),from:hdec(h.from),to:hdec(h.to),cc:hdec(h.cc),date:isNaN(dt)?null:dt,text,html:out.html,atts:out.atts};
+ m.hay=[m.subject,m.from,m.to,m.cc,text,m.atts.map(a=>a.name).join(' ')].join('\n').toLowerCase();
+ return m;
+}
+
+/* ---------- Dateien einlesen ---------- */
+const SKIP=/^(\.|Info\.plist$|table_of_contents$)/;
+const accept=(n,dir)=>!SKIP.test(n)&&(!dir||n==='mbox'||/\.(mbox|mbx|eml)$/i.test(n));
+function label(path){const p=path.split('/').filter(Boolean);let n=p.pop()||'mbox';if(n==='mbox'&&p.length)n=p.pop();return n.replace(/\.(mbox|mbx|eml)$/i,'')}
+async function readFile(file,lab){
+ const f={id:S.files.length,label:lab,count:0,on:true,pct:0,done:false};S.files.push(f);$('#app').classList.remove('empty');chips();
+ const td=new TextDecoder('x-user-defined'),CH=8<<20;
+ let pos=0,buf='',mbox=!/\.eml$/i.test(file.name),first=true,last=0;
+ while(pos<file.size){
+  buf+=td.decode(await file.slice(pos,pos+CH).arrayBuffer());pos+=CH;
+  if(first){first=false;if(mbox&&!/^\s*From /.test(buf.slice(0,300)))mbox=false;buf=buf.replace(/^\s+/,'')}
+  const end=pos>=file.size,cut=end?buf.length:(mbox?buf.lastIndexOf('\nFrom '):-1);
+  if(cut>0){
+   const chunk=buf.slice(0,cut);buf=buf.slice(cut+1);
+   for(const p of mbox?chunk.split(/\n(?=From )/):[chunk]){if(p.trim()){try{S.msgs.push(parseMsg(p,f.id));f.count++}catch(e){console.warn('Mail übersprungen',e)}}}
+  }
+  f.pct=Math.min(1,pos/file.size);chips();
+  if(Date.now()-last>1500){last=Date.now();run(true)}
+  await new Promise(r=>setTimeout(r));
+ }
+ f.done=true;f.pct=1;chips();run(true);
+}
+function enqueue(list){
+ if(!list.length){status(t('nofiles'));return}
+ S.q=S.q.then(async()=>{for(const x of list)await readFile(x.file,x.label)});
+}
+async function fromDrop(dt){
+ const ents=[...dt.items].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean),out=[];
+ async function w(e,dir){
+  if(e.isFile){if(accept(e.name,dir))out.push({file:await new Promise((r,j)=>e.file(r,j)),label:label(e.fullPath)})}
+  else if(e.isDirectory){const rd=e.createReader();let b;do{b=await new Promise((r,j)=>rd.readEntries(r,j));for(const c of b)await w(c,true)}while(b.length)}
+ }
+ if(ents.length){for(const e of ents)await w(e,false)}else for(const f of dt.files)if(accept(f.name,false))out.push({file:f,label:label(f.name)});
+ enqueue(out);
+}
+
+/* ---------- Suche & Darstellung ---------- */
+function status(t){$('#app').classList.remove('empty');$('#pv').innerHTML='<p class="none">'+esc(t)+'</p>'}
+function chips(){
+ const fs=S.files.filter(f=>!f.gone);
+ $('#chips').innerHTML=fs.map(f=>`<span class="chip ${f.on?'on':''}"><button data-t="${f.id}" aria-pressed="${f.on}" title="${esc(t('tog'))}">${esc(f.label)}<small>${nf(f.count)}${f.done?'':' · '+Math.round(f.pct*100)+' %'}</small></button>${f.done?`<button class="x" data-x="${f.id}" aria-label="${esc(t('rem',f.label))}">×</button>`:''}</span>`).join('')
+  +(fs.length?`<span class="tot">${esc(t('mailsin',nf(S.msgs.length),fs.length))}</span>`:'');
+}
+const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function hl(s){const h=esc(s);if(!S.toks.length)return h;return h.replace(new RegExp('('+S.toks.map(t=>rx(esc(t))).join('|')+')','gi'),'<mark>$1</mark>')}
+const subj=m=>m.subject||t('nosubj');
+const name=m=>(m.from.replace(/<[^>]*>/,'').replace(/"/g,'').trim()||m.from||t('unk'));
+function snip(m){const t=m.text,lt=t.toLowerCase();let i=-1;for(const k of S.toks){i=lt.indexOf(k);if(i>=0)break}const s=i<0?0:Math.max(0,i-60);return(s>0?'… ':'')+t.slice(s,s+220).replace(/\s+/g,' ')}
+function run(keep){
+ const q=$('#q').value.trim().toLowerCase();
+ S.toks=(q.match(/"[^"]+"|\S+/g)||[]).map(t=>t.replace(/"/g,'').trim()).filter(Boolean);
+ const sc=$('#scope').value,on=new Set(S.files.filter(f=>f.on&&!f.gone).map(f=>f.id));
+ const get=sc==='subject'?m=>m.subject.toLowerCase():sc==='from'?m=>(m.from+' '+m.to+' '+m.cc).toLowerCase():sc==='text'?m=>m.text.toLowerCase():m=>m.hay;
+ const r=S.msgs.filter(m=>{if(!on.has(m.fid))return false;const h=get(m);return S.toks.every(t=>h.includes(t))});
+ const dir=$('#sort').value==='new'?-1:1;r.sort((a,b)=>((a.date||0)-(b.date||0))*dir);
+ S.res=r;if(!keep)S.shown=300;
+ if(!r.includes(S.cur)){S.cur=r[0]||null;S.view='text'}
+ list();preview();
+}
+function list(){
+ const r=S.res,tot=S.msgs.filter(m=>S.files[m.fid].on).length;
+ $('#cnt').textContent=S.toks.length?t('cnt1',nf(r.length),nf(tot),r.length):t('cnt0',nf(r.length));
+ $('#items').innerHTML=r.slice(0,S.shown).map((m,i)=>`<button class="it ${m===S.cur?'on':''}" role="option" aria-selected="${m===S.cur}" data-i="${i}"><span class="tp"><b>${hl(name(m))}</b><time>${m.date?fD.format(m.date):''}</time></span><span class="sj">${hl(subj(m))}</span><span class="sn">${hl(snip(m))}</span><span class="mt">${esc(S.files[m.fid].label)}${m.atts.length?' · '+t('att',m.atts.length):''}</span></button>`).join('')
+  +(r.length>S.shown?`<button class="btn ink more" id="more">${t('more',nf(Math.min(300,r.length-S.shown)))}</button>`:'')
+  +(!r.length&&S.msgs.length?'<p class="none">'+esc(t('nomatch'))+'</p>':'');
+}
+function preview(){
+ const m=S.cur,pv=$('#pv');
+ if(!m){pv.innerHTML='<p class="none">'+esc(S.msgs.length?t('nosel'):t('noload'))+'</p>';return}
+ const row=(k,v)=>v?`<dt>${k}</dt><dd>${hl(v)}</dd>`:'';
+ const html=S.view==='html'&&m.html;
+ pv.innerHTML=`<div class="ph"><h2>${hl(subj(m))}</h2><dl>${row(t('from'),m.from)}${row(t('to'),m.to)}${row(t('cc'),m.cc)}<dt>${t('date')}</dt><dd>${m.date?esc(fL.format(m.date)):'–'}</dd><dt>${t('box')}</dt><dd>${esc(S.files[m.fid].label)}</dd></dl>
+  ${m.atts.length?'<div class="att">'+m.atts.map(a=>`<span>${esc(a.name||t('att1'))} · ${a.size>1e6?(a.size/1e6).toFixed(1)+' MB':Math.max(1,Math.round(a.size/1e3))+' kB'}</span>`).join('')+'</div>':''}
+  <div class="acts">${m.html?`<button class="sb" data-v="text" aria-pressed="${!html}">${t('txt')}</button><button class="sb" data-v="html" aria-pressed="${!!html}">${t('orig')}</button>`:''}<button class="sb" id="copy">${t('copy')}</button></div></div>
+  <div class="pb">${html?'<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="'+esc(t('ifr'))+'"></iframe>':'<pre>'+(hl(m.text)||esc(t('notext')))+'</pre>'}</div>`;
+ const pb=pv.querySelector('.pb');
+ if(html)pv.querySelector('iframe').srcdoc='<meta charset="utf-8"><base target="_blank"><style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}img{max-width:100%;height:auto}</style>'+m.html;
+ else{const mk=pb.querySelector('mark');if(mk)pb.scrollTop=Math.max(0,mk.offsetTop-pb.clientHeight/3)}
+}
+function select(i,scroll){
+ const m=S.res[i];if(!m)return;S.cur=m;S.view='text';
+ document.querySelectorAll('.it.on').forEach(e=>{e.classList.remove('on');e.setAttribute('aria-selected','false')});
+ const el=document.querySelector(`.it[data-i="${i}"]`);if(el){el.classList.add('on');el.setAttribute('aria-selected','true');if(scroll)el.scrollIntoView({block:'nearest'})}
+ preview();
+}
+
+/* ---------- Ereignisse ---------- */
+let tm;$('#q').addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>run(),160)});
+$('#scope').addEventListener('change',()=>run());$('#sort').addEventListener('change',()=>run());
+const pickF=()=>$('#pick').click(),pickD=()=>$('#pickDir').click();
+$('#bf').onclick=pickF;$('#wf').onclick=pickF;$('#bd').onclick=pickD;$('#wd').onclick=pickD;
+$('#pick').onchange=e=>{enqueue([...e.target.files].filter(f=>accept(f.name,false)).map(f=>({file:f,label:label(f.name)})));e.target.value=''};
+$('#pickDir').onchange=e=>{enqueue([...e.target.files].filter(f=>accept(f.name,true)).map(f=>({file:f,label:label(f.webkitRelativePath||f.name)})));e.target.value=''};
+$('#items').addEventListener('click',e=>{
+ if(e.target.id==='more'){S.shown+=300;list();return}
+ const b=e.target.closest('.it');if(!b)return;select(+b.dataset.i);
+ if(innerWidth<=900)$('#pv').scrollIntoView({behavior:'smooth',block:'start'});
+});
+$('#pv').addEventListener('click',e=>{
+ const v=e.target.closest('[data-v]');if(v){S.view=v.dataset.v;preview();return}
+ if(e.target.id==='copy'){const m=S.cur,b=e.target;
+  navigator.clipboard.writeText(`${t('subj')}: ${subj(m)}\n${t('from')}: ${m.from}\n${t('to')}: ${m.to}\n${t('date')}: ${m.date?fL.format(m.date):''}\n\n${m.text}`)
+   .then(()=>b.textContent=t('copied')).catch(()=>b.textContent=t('copyfail'));}
+});
+$('#chips').addEventListener('click',e=>{
+ const t=e.target.closest('[data-t]'),x=e.target.closest('[data-x]');
+ if(t){const f=S.files[+t.dataset.t];f.on=!f.on;chips();run()}
+ if(x){const id=+x.dataset.x;S.files[id].gone=true;S.msgs=S.msgs.filter(m=>m.fid!==id);chips();if(!S.files.some(f=>!f.gone))$('#app').classList.add('empty');run()}
+});
+document.addEventListener('keydown',e=>{
+ const inField=e.target.matches('input,select');
+ if(e.key==='/'&&!inField){e.preventDefault();$('#q').focus();return}
+ if((e.key==='ArrowDown'||e.key==='ArrowUp')&&!e.target.matches('select')&&S.res.length){
+  e.preventDefault();let i=S.res.indexOf(S.cur)+(e.key==='ArrowDown'?1:-1);
+  i=Math.max(0,Math.min(Math.min(S.res.length,S.shown)-1,i));select(i,true);
+ }
+});
+$('#lang').onclick=()=>{lang=lang==='de'?'en':'de';try{localStorage.setItem('mbd-lang',lang)}catch(e){}applyLang();chips();if(S.msgs.length)run(true)};
+applyLang();
+let dc=0;
+addEventListener('dragenter',e=>{e.preventDefault();dc++;$('#ov').classList.add('show')});
+addEventListener('dragleave',()=>{if(--dc<=0){dc=0;$('#ov').classList.remove('show')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dc=0;$('#ov').classList.remove('show');fromDrop(e.dataTransfer)});
+
+/* ---------- Beispieldaten (frei erfunden) ---------- */
+$('#demo').onclick=()=>{
+ const DE=`From m1@ministry.example Fri Mar 07 13:10:00 2025
+From: Personalabteilung <hr@ministry.example>
+To: Alle <all@ministry.example>
+Subject: =?UTF-8?B?RXJpbm5lcnVuZzogVGVhbXRhZyBhbSAyOC4gTcOkcno=?=
+Date: Fri, 7 Mar 2025 13:10:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Liebe Kolleginnen und Kollegen,
+
+der jährliche Teamtag findet am 28. März im Hafenmuseum statt. Bitte meldet euch bis zum 14. März für das Mittagessen an.
+
+Personalabteilung
+
+From m2@ministry.example Sun Mar 09 18:02:00 2025
+From: Hausverwaltung <facility@ministry.example>
+To: Alle <all@ministry.example>
+Subject: Nebengebäude: Wasser am Donnerstag abgestellt
+Date: Sun, 9 Mar 2025 18:02:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Liebe Kolleginnen und Kollegen,
+
+am Donnerstag wird das Wasser im Nebengebäude zwischen 8 und 12 Uhr wegen Rohrwartung abgestellt. Das Hauptgebäude ist nicht betroffen.
+
+Hausverwaltung
+
+From m3@ministry.example Mon Mar 10 08:41:00 2025
+From: Elias Brandt <e.brandt@ministry.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Subject: Re: Server im Keller
+Date: Mon, 10 Mar 2025 08:41:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Marguerite,
+
+Tobias bestätigt, dass die Post deines Büros noch auf dem alten Server im Keller des Nebengebäudes läuft. Der Rechnungshof hat gefragt, welcher Server die Korrespondenz des Ministeriums verarbeitet. Ich antworte lieber vor Freitag als danach.
+
+Können wir heute Nachmittag sprechen?
+
+Elias
+
+From m4@ministry.example Mon Mar 10 10:15:00 2025
+From: Tobias Lindqvist <t.lindqvist@ministry.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Cc: Elias Brandt <e.brandt@ministry.example>
+Subject: Bestandsliste des Kellerservers
+Date: Mon, 10 Mar 2025 10:15:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="M4"
+
+--M4
+Content-Type: text/plain; charset=utf-8
+
+Hallo Marguerite,
+
+anbei die Bestandsliste des Rechners im Keller des Nebengebäudes: Mail, Kalender und ein gemeinsames Laufwerk, 2021 als Übergangslösung eingerichtet. Es gibt keine externe Sicherung, und er fällt nicht unter die Sicherheitsrichtlinie des Ministeriums.
+
+Ich empfehle, ihn so bald wie möglich in das zentrale Mailsystem zu überführen.
+
+Tobias
+--M4
+Content-Type: application/pdf; name="Bestandsliste_Server.pdf"
+Content-Disposition: attachment; filename="Bestandsliste_Server.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBmaWN0aW9uYWwgZGVtbyBhdHRhY2htZW50CjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0
+NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNk
+ZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2
+Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVm
+MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4
+OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx
+MjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlh
+YmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==
+--M4--
+
+From m5@ministry.example Tue Mar 11 07:58:00 2025
+From: Marguerite Voss <m.voss@ministry.example>
+To: Elias Brandt <e.brandt@ministry.example>
+Subject: =?UTF-8?B?Qml0dGUgdmVydHJhdWxpY2ggYmVoYW5kZWxuIOKAkyBTZXJ2ZXItRnJhZ2U=?=
+Date: Tue, 11 Mar 2025 07:58:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Elias,
+
+bitte behandle die Server-Frage vorerst vertraulich und leite die Bestandsliste nicht weiter. Ich informiere den Minister selbst, sobald ich weiß, was der Rechnungshof tatsächlich sehen will.
+
+Marguerite
+
+From m6@ministry.example Wed Mar 12 16:20:00 2025
+From: Henrik Aalto <h.aalto@audit-office.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Cc: Elias Brandt <e.brandt@ministry.example>
+Subject: Prüfbericht - Entwurf
+Date: Wed, 12 Mar 2025 16:20:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="M6"
+
+--M6
+Content-Type: multipart/alternative; boundary="A6"
+
+--A6
+Content-Type: text/plain; charset=utf-8
+
+Sehr geehrte Frau Voss,
+
+anbei der Entwurf unseres Berichts zum Umgang mit dienstlicher Korrespondenz. Abschnitt 4 behandelt den privaten Server und das fehlende Archiv für 2021-2023. Bitte nehmen Sie bis zum 21. März Stellung. Der Entwurf ist bis dahin vertraulich.
+
+Henrik Aalto
+
+--A6
+Content-Type: text/html; charset=utf-8
+
+<p>Sehr geehrte Frau Voss,</p><p>anbei der Entwurf unseres Berichts zum Umgang mit dienstlicher Korrespondenz. <b>Abschnitt 4</b> behandelt den privaten Server und das fehlende Archiv für 2021-2023. Bitte nehmen Sie bis zum <b>21. März</b> Stellung. Der Entwurf ist bis dahin vertraulich.</p><p>Henrik Aalto</p>
+--A6--
+--M6
+Content-Type: application/pdf; name="Pruefbericht_Entwurf.pdf"
+Content-Disposition: attachment; filename="Pruefbericht_Entwurf.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBmaWN0aW9uYWwgZGVtbyBhdHRhY2htZW50CjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0
+NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNk
+ZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2
+Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVm
+MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4
+OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx
+MjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlh
+YmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==
+--M6--
+
+From m7@ministry.example Thu Mar 13 11:05:00 2025
+From: Priya Raman <p.raman@ministry.example>
+To: Elias Brandt <e.brandt@ministry.example>, Marguerite Voss <m.voss@ministry.example>
+Subject: Presseanfrage: privater Mailserver
+Date: Thu, 13 Mar 2025 11:05:00 +0100
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Ein Journalist vom Hafenboten fragt, ob Mitarbeitende des Ministeriums eine=
+n privaten Mailserver genutzt haben. Vorschlag f=FCr die Sprachregelung: "D=
+ie dienstliche Korrespondenz wird regelkonform archiviert. Wir arbeiten vol=
+lst=E4ndig mit dem Rechnungshof zusammen."
+
+Bitte bis 15 Uhr best=E4tigen.
+
+Priya
+
+From m8@ministry.example Fri Mar 14 09:30:00 2025
+From: Tobias Lindqvist <t.lindqvist@ministry.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Subject: Postfach-Bereinigung - bitte warten
+Date: Fri, 14 Mar 2025 09:30:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Marguerite,
+
+zur Sicherheit: Auf dem Kellerserver soll bis zum Abschluss der Prüfung niemand Postfächer löschen oder aufräumen. Ich habe den automatischen Bereinigungsjob abgeschaltet.
+
+Tobias
+`;
+ const EN=`From m1@ministry.example Fri Mar 07 13:10:00 2025
+From: Human Resources <hr@ministry.example>
+To: All staff <all@ministry.example>
+Subject: Reminder: team day on 28 March
+Date: Fri, 7 Mar 2025 13:10:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Dear all,
+
+the annual team day takes place on 28 March in the harbour museum. Please register for lunch by 14 March.
+
+Human Resources
+
+From m2@ministry.example Sun Mar 09 18:02:00 2025
+From: Facility Office <facility@ministry.example>
+To: All staff <all@ministry.example>
+Subject: Annex: water shut-off on Thursday
+Date: Sun, 9 Mar 2025 18:02:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Dear all,
+
+the water in the annex will be shut off on Thursday between 8 and 12 for pipe maintenance. The main building is not affected.
+
+Facility Office
+
+From m3@ministry.example Mon Mar 10 08:41:00 2025
+From: Elias Brandt <e.brandt@ministry.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Subject: Re: Server in the basement
+Date: Mon, 10 Mar 2025 08:41:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Marguerite,
+
+Tobias confirms that your office mail still runs on the old server in the basement of the annex. The audit office has asked which server handles ministry correspondence, and I would rather answer before Friday than after.
+
+Can we talk this afternoon?
+
+Elias
+
+From m4@ministry.example Mon Mar 10 10:15:00 2025
+From: Tobias Lindqvist <t.lindqvist@ministry.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Cc: Elias Brandt <e.brandt@ministry.example>
+Subject: Inventory of the basement server
+Date: Mon, 10 Mar 2025 10:15:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="M4"
+
+--M4
+Content-Type: text/plain; charset=utf-8
+
+Hello Marguerite,
+
+attached is the inventory of the machine in the annex basement: mail, calendar and a shared drive, set up in 2021 as a temporary solution. It has no off-site backup and is not covered by the ministry security policy.
+
+I recommend moving it to the central mail system as soon as possible.
+
+Tobias
+--M4
+Content-Type: application/pdf; name="ServerInventory.pdf"
+Content-Disposition: attachment; filename="ServerInventory.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBmaWN0aW9uYWwgZGVtbyBhdHRhY2htZW50CjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0
+NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNk
+ZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2
+Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVm
+MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4
+OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx
+MjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlh
+YmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==
+--M4--
+
+From m5@ministry.example Tue Mar 11 07:58:00 2025
+From: Marguerite Voss <m.voss@ministry.example>
+To: Elias Brandt <e.brandt@ministry.example>
+Subject: Please keep this confidential
+Date: Tue, 11 Mar 2025 07:58:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Elias,
+
+please treat the server question as confidential for now and do not forward the inventory. I will brief the minister myself once I know what the audit office actually wants to see.
+
+Marguerite
+
+From m6@ministry.example Wed Mar 12 16:20:00 2025
+From: Henrik Aalto <h.aalto@audit-office.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Cc: Elias Brandt <e.brandt@ministry.example>
+Subject: Audit report - draft
+Date: Wed, 12 Mar 2025 16:20:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="M6"
+
+--M6
+Content-Type: multipart/alternative; boundary="A6"
+
+--A6
+Content-Type: text/plain; charset=utf-8
+
+Dear Ms Voss,
+
+enclosed is the draft of our report on the handling of official correspondence. Section 4 deals with the private server and the missing archive for 2021-2023. Please comment by 21 March. The draft is confidential until then.
+
+Henrik Aalto
+
+--A6
+Content-Type: text/html; charset=utf-8
+
+<p>Dear Ms Voss,</p><p>enclosed is the draft of our report on the handling of official correspondence. <b>Section 4</b> deals with the private server and the missing archive for 2021-2023. Please comment by <b>21 March</b>. The draft is confidential until then.</p><p>Henrik Aalto</p>
+--A6--
+--M6
+Content-Type: application/pdf; name="AuditReport_Draft.pdf"
+Content-Disposition: attachment; filename="AuditReport_Draft.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBmaWN0aW9uYWwgZGVtbyBhdHRhY2htZW50CjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0
+NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNk
+ZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2
+Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVm
+MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4
+OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx
+MjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlh
+YmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIz
+NDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJj
+ZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1
+Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2Rl
+ZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3
+ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYw
+MTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEy
+MzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFi
+Y2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==
+--M6--
+
+From m7@ministry.example Thu Mar 13 11:05:00 2025
+From: Priya Raman <p.raman@ministry.example>
+To: Elias Brandt <e.brandt@ministry.example>, Marguerite Voss <m.voss@ministry.example>
+Subject: Press enquiry: private mail server
+Date: Thu, 13 Mar 2025 11:05:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+A journalist from the Harbour Courier asks whether ministry staff used a private mail server. Suggested holding line: "Official correspondence is archived in line with the rules. We are cooperating fully with the audit office."
+
+Please confirm before 3 pm.
+
+Priya
+
+From m8@ministry.example Fri Mar 14 09:30:00 2025
+From: Tobias Lindqvist <t.lindqvist@ministry.example>
+To: Marguerite Voss <m.voss@ministry.example>
+Subject: Mailbox cleanup - please wait
+Date: Fri, 14 Mar 2025 09:30:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Marguerite,
+
+just to be sure: nobody should delete or clean up mailboxes on the basement server until the audit is closed. I have switched off the automatic clean-up job.
+
+Tobias
+`;
+ const D=lang==='de'?DE:EN;
+ enqueue([{file:new File([D],lang==='de'?'Beispiel.mbox':'Example.mbox'),label:t('exlabel')}]);
+};
+}
+</script>
+</body></html>
