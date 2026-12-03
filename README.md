@@ -2,6 +2,8 @@
 
 **Deutsch** · [English](#english)
 
+**Live ausprobieren / Try it live: https://rebuhnette.github.io/mbox-decoder/**
+
 Ein kleines Browser-Tool, um mehrere `.mbox`-Exporte (z. B. aus Apple Mail) nach einem Schlagwort zu durchsuchen und die passenden E-Mails direkt in einer Vorschau zu lesen. Alles läuft lokal im Browser, es wird nichts hochgeladen.
 
 ![Startansicht](docs/screenshot-start.png)
@@ -10,7 +12,7 @@ Ein kleines Browser-Tool, um mehrere `.mbox`-Exporte (z. B. aus Apple Mail) nach
 
 ## Benutzung
 
-1. `index.html` im Browser öffnen (Doppelklick genügt, keine Installation, kein Server).
+1. Die Seite unter https://rebuhnette.github.io/mbox-decoder/ öffnen, oder `index.html` herunterladen und per Doppelklick im Browser öffnen (keine Installation, kein Server).
 2. In Apple Mail die Postfächer markieren und über **Postfach → Postfach exportieren …** als `.mbox`-Ordner sichern.
 3. Die `.mbox`-Ordner oder -Dateien (auch mehrere auf einmal oder einen ganzen Ordner mit Exporten) ins Fenster ziehen.
 4. Schlagwort eingeben: links erscheinen die Treffer mit Fundstelle, rechts die vollständige Mail.
@@ -57,7 +59,7 @@ A small browser tool to search several `.mbox` exports (e.g. from Apple Mail) fo
 
 ### Usage
 
-1. Open `index.html` in your browser (double-click is enough, no install, no server).
+1. Open https://rebuhnette.github.io/mbox-decoder/, or download `index.html` and double-click it to open it in your browser (no install, no server).
 2. In Apple Mail, select the mailboxes and choose **Mailbox → Export Mailbox …** to save them as `.mbox` folders.
 3. Drag the `.mbox` folders or files (several at once, or a whole folder of exports) into the window.
 4. Type a keyword: matches with a snippet appear on the left, the full message on the right.
